@@ -2,8 +2,10 @@ import numpy as np
 import pytest
 import torch
 
-from medunc import gradcam
-from medunc.models import Classifier, TrainConfig, augment, class_weights, normalize, predict, to_float, train
+from medunc import gradcam, models
+from medunc.models import (
+    MIN_DELTA, Classifier, TrainConfig, augment, class_weights, kept_epoch, normalize, predict, to_float, train,
+)
 
 
 @pytest.fixture(scope="module")
@@ -58,11 +60,57 @@ def test_training_runs_and_keeps_the_best_checkpoint():
     m = Classifier(3, pretrained=False)
     state, hist = train(m, x, y, xv, yv, TrainConfig(max_epochs=2, batch_size=16, lr=1e-3), seed=0, log=lambda s: None)
     assert len(hist) == 2 and {"train_loss", "val_nll", "val_acc"} <= set(hist.columns)
-    best = hist.val_nll.min()
+    best = hist.val_nll[kept_epoch(hist.val_nll.tolist()) - 1]
     xx = predict(m, xv)[0]
     nll = torch.nn.functional.cross_entropy(torch.from_numpy(xx), yv).item()
-    assert nll == pytest.approx(best, rel=1e-3)  # the model holds the lowest-validation-NLL weights
+    assert nll == pytest.approx(best, rel=1e-3)  # the model holds the kept epoch's weights
     assert set(state) == set(m.state_dict())
+
+
+def test_kept_epoch_replays_the_min_delta_rule():
+    assert kept_epoch([0.9, 0.7, 0.8]) == 2
+    assert kept_epoch([0.9, 0.5, 0.5 - MIN_DELTA / 2]) == 2  # the lowest, but not by more than MIN_DELTA
+    assert kept_epoch([0.9, 0.5, 0.5 - MIN_DELTA / 2, 0.5 - 2 * MIN_DELTA]) == 4  # measured against epoch 2
+    assert kept_epoch([float("nan"), 0.7]) == 2
+    with pytest.raises(ValueError):
+        kept_epoch([float("nan"), float("nan")])
+
+
+def scripted_training(monkeypatch, val_nll: list[float], patience: int = 3):
+    """Train a tiny model while validation reports ``val_nll``; return the kept state, history and per-epoch weights."""
+    snapshots, losses = [], iter(val_nll)
+
+    def fake_evaluate(model, x, y, weight=None):
+        snapshots.append({k: v.detach().cpu().clone() for k, v in model.state_dict().items()})
+        return next(losses), 0.5
+
+    monkeypatch.setattr(models, "evaluate_nll", fake_evaluate)
+    torch.manual_seed(0)
+    x, y = toy_images(48)
+    cfg = TrainConfig(max_epochs=len(val_nll), patience=patience, batch_size=16, lr=1e-3)
+    state, hist = train(Classifier(3, pretrained=False), x, y, x, y, cfg, seed=0, log=lambda s: None)
+    return state, hist, snapshots
+
+
+def test_training_keeps_the_epoch_that_kept_epoch_reports(monkeypatch):
+    # epoch 3 has the lowest validation NLL but beats epoch 2 by less than MIN_DELTA, so epoch 2's weights are kept
+    state, hist, snaps = scripted_training(monkeypatch, [0.9, 0.5, 0.5 - MIN_DELTA / 2, 0.6])
+    assert len(hist) == 4 and int(hist.val_nll.idxmin()) + 1 == 3
+    k = kept_epoch(hist.val_nll.tolist())
+    assert k == 2
+    assert all(torch.equal(state[name], snaps[k - 1][name]) for name in state)
+    assert not torch.equal(state["fc.weight"], snaps[2]["fc.weight"])
+
+
+def test_training_stops_after_patience_epochs_without_improvement(monkeypatch):
+    state, hist, snaps = scripted_training(monkeypatch, [0.9, 0.5, 0.6, 0.7, 0.4], patience=2)
+    assert hist.epoch.tolist() == [1, 2, 3, 4]  # epoch 5 never runs
+    assert all(torch.equal(state[name], snaps[1][name]) for name in state)
+
+
+def test_training_with_nan_validation_loss_raises_a_clear_error(monkeypatch):
+    with pytest.raises(ValueError, match="NaN at all 2 epochs"):
+        scripted_training(monkeypatch, [float("nan")] * 2)
 
 
 def test_gradcam_maps_and_randomisation(net):

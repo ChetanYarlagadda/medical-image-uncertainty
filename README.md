@@ -228,8 +228,9 @@ All split sizes and class counts match the MedMNIST v2 paper, and the digests, l
 
 **Models.** ResNet-18 with ImageNet weights (torchvision), its classifier replaced by dropout (p = 0.5) and a
 linear layer. Each member is fine-tuned end to end with AdamW (learning rate 5e-4, weight decay 1e-4, one-cycle
-cosine schedule, batch 128, at most 12 epochs) in bfloat16 mixed precision, keeping the epoch with the lowest
-validation NLL (patience 3). Images stay on the GPU as uint8 tensors and are augmented there with flips, 90-degree
+cosine schedule, batch 128, at most 12 epochs) in bfloat16 mixed precision, keeping the last epoch that lowered
+validation NLL by more than 1e-4 (patience 3; for all 11 members this is also the epoch with the lowest validation
+NLL, as listed in [`members.csv`](reports/results/members.csv)). Images stay on the GPU as uint8 tensors and are augmented there with flips, 90-degree
 rotations and shifts of up to 4 pixels. No brightness, contrast, blur or noise augmentation is used, so the
 corruption tests measure shifts the models never saw. Five members per data set differ only in their random seed
 (head initialisation, batch order and augmentation); the backbone always starts from the same ImageNet weights.

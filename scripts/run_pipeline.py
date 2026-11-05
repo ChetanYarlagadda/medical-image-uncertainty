@@ -47,7 +47,7 @@ from medunc.metrics import (  # noqa: E402
     BOOT_METRICS, binary_auc, bootstrap_indices, bootstrap_metrics, holm, paired_p, per_class_recall, reliability,
     risk_coverage, summarize,
 )
-from medunc.models import Classifier, TrainConfig, normalize, predict, to_float, train  # noqa: E402
+from medunc.models import Classifier, TrainConfig, kept_epoch, normalize, predict, to_float, train  # noqa: E402
 from medunc.tracking import init_mlflow, log_result  # noqa: E402
 from medunc.uncertainty import (  # noqa: E402
     fit_temperature, logit_adjust, mc_dropout_logits, method_samples, mutual_information, residual_mass, scores,
@@ -235,7 +235,7 @@ def main() -> None:
             saved = torch.load(wpath, map_location="cpu", weights_only=False)
             hist = pd.DataFrame(saved["history"]).assign(dataset=ds, member=tag, seed=seed)
             rows["history"].append(hist)
-            best = hist.loc[hist.val_nll.idxmin()]
+            best = hist.iloc[kept_epoch(hist.val_nll.tolist()) - 1]  # the epoch whose weights train() kept
             rows["members"].append({"dataset": ds, "member": tag, "seed": seed, "epochs_run": len(hist),
                                     "best_epoch": int(best.epoch), "val_nll": best.val_nll, "val_acc": best.val_acc,
                                     "train_seconds": saved["seconds"]})

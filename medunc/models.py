@@ -1,15 +1,15 @@
 """ResNet-18 classifier with a dropout head, GPU-side augmentation, training with early stopping, inference.
 
 Images stay on the GPU as uint8 tensors (n, h, w, 3); every batch is augmented, scaled and normalised there, so
-the loader needs no worker processes. Training uses bfloat16 autocast and keeps the checkpoint with the lowest
-validation negative log-likelihood.
+the loader needs no worker processes. Training uses bfloat16 autocast and keeps the checkpoint of the last epoch
+that lowered the validation negative log-likelihood by more than ``MIN_DELTA``.
 """
 
 from __future__ import annotations
 
 import time
 from dataclasses import dataclass
-from typing import Callable
+from typing import Callable, Sequence
 
 import numpy as np
 import pandas as pd
@@ -20,6 +20,7 @@ from torchvision.models import ResNet18_Weights, resnet18
 
 IMAGENET_MEAN = (0.485, 0.456, 0.406)
 IMAGENET_STD = (0.229, 0.224, 0.225)
+MIN_DELTA = 1e-4  # a validation NLL must fall by more than this below the best so far to count as an improvement
 
 
 @dataclass(frozen=True)
@@ -102,6 +103,22 @@ def class_weights(y: np.ndarray, n_classes: int, power: float) -> torch.Tensor |
     return torch.tensor(w, dtype=torch.float32)
 
 
+def kept_epoch(val_nll: Sequence[float], min_delta: float = MIN_DELTA) -> int:
+    """Epoch (1-based) whose weights ``train`` keeps, replayed from the per-epoch validation NLL it logged.
+
+    ``train`` saves a checkpoint only when the validation NLL falls more than ``min_delta`` below the best so far, so
+    a later epoch that is lower by less than ``min_delta`` is not kept and the kept epoch need not be the argmin.
+    NaN losses never count as an improvement.
+    """
+    best, kept = float("inf"), 0
+    for epoch, v in enumerate(val_nll, start=1):
+        if v < best - min_delta:
+            best, kept = float(v), epoch
+    if kept == 0:
+        raise ValueError("no epoch has a finite validation NLL, so training kept no checkpoint")
+    return kept
+
+
 @torch.no_grad()
 def predict(model: Classifier, x: torch.Tensor, batch_size: int = 1024,
             transform: Callable[[torch.Tensor, int], torch.Tensor] | None = None) -> tuple[np.ndarray, np.ndarray]:
@@ -140,9 +157,11 @@ def train(model: Classifier, x_tr: torch.Tensor, y_tr: torch.Tensor, x_val: torc
     """Fine-tune ``model`` with AdamW, one-cycle cosine schedule and early stopping on validation NLL.
 
     The stopping loss is the training objective on the validation images: plain NLL, or the class-weighted NLL
-    when ``cfg.class_weight_power`` > 0.
+    when ``cfg.class_weight_power`` > 0. An epoch counts as an improvement only if it lowers that loss by more than
+    ``MIN_DELTA``; ``kept_epoch(history.val_nll)`` gives the epoch whose weights are kept.
 
-    Returns the best state dict (on the CPU) and the per-epoch history.
+    Returns the best state dict (on the CPU) and the per-epoch history. Raises ``ValueError`` if the validation
+    loss is NaN at every epoch (diverged training), since there is then no checkpoint to restore.
     """
     dev = x_tr.device
     torch.manual_seed(seed)
@@ -177,12 +196,14 @@ def train(model: Classifier, x_tr: torch.Tensor, y_tr: torch.Tensor, x_val: torc
         secs = time.perf_counter() - t0
         hist.append({"epoch": epoch, "train_loss": total / n, "val_nll": val_nll, "val_acc": val_acc, "seconds": secs})
         log(f"  epoch {epoch:2d}: train loss {total / n:.4f}, val NLL {val_nll:.4f}, val acc {val_acc:.4f} ({secs:.1f} s)")
-        if val_nll < best_nll - 1e-4:
+        if val_nll < best_nll - MIN_DELTA:
             best_nll, wait = val_nll, 0
             best = {k: v.detach().cpu().clone() for k, v in model.state_dict().items()}
         else:
             wait += 1
             if wait >= cfg.patience:
                 break
+    if best is None:
+        raise ValueError(f"validation NLL was NaN at all {len(hist)} epochs (training diverged); no checkpoint to keep")
     model.load_state_dict(best)
     return best, pd.DataFrame(hist)
