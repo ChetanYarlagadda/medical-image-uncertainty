@@ -1,6 +1,27 @@
-# Medical Image Classification That Knows When Not to Predict
+<!-- header:start -->
+<div align="center">
+
+<img src=".github/assets/banner.png" alt="Does the model know when it is wrong? Six uncertainty methods compared on skin-lesion and blood-cell images, clean and corrupted." width="100%">
+
+<br>
 
 [![CI](https://github.com/ChetanYarlagadda/medical-image-uncertainty/actions/workflows/ci.yml/badge.svg)](https://github.com/ChetanYarlagadda/medical-image-uncertainty/actions/workflows/ci.yml)
+![model: ResNet-18](https://img.shields.io/badge/model-ResNet--18-1b1b1f?style=flat-square)
+![framework: PyTorch](https://img.shields.io/badge/framework-PyTorch-1b1b1f?style=flat-square)
+![data: MedMNIST+](https://img.shields.io/badge/data-MedMNIST%2B-1b1b1f?style=flat-square)
+![methods: ensembles, MC dropout](https://img.shields.io/badge/methods-ensembles%2C_MC_dropout-1b1b1f?style=flat-square)
+[![license: MIT](https://img.shields.io/badge/license-MIT-1b1b1f?style=flat-square)](LICENSE)
+
+**[Key findings](#key-findings)** · **[Results](#results)** · **[Method](#method)** · **[Limitations](#validation-and-limitations)**
+
+</div>
+<!-- header:end -->
+
+## What this is
+
+A medical image classifier is safer if it can say "I am not sure" and pass the case to a clinician. This project trains models on skin-lesion and blood-cell images and compares six ways of measuring how far each prediction can be trusted.
+
+Averaging five models was **the only method that ranked its own errors better**. The tests also show where confidence fails: the skin model was **more confident on blood-cell images than on skin**, so abstention needs a separate input check. Research only.
 
 **Can an image classifier tell when its own answer should not be trusted, and does that still hold when the images
 are degraded or come from the wrong modality?** This project fine-tunes ImageNet ResNet-18 models on two MedMNIST+
@@ -348,3 +369,9 @@ licence.
   (2017), deep ensembles; Geifman and El-Yaniv (2017), selective classification; Hendrycks and Dietterich (2019),
   ImageNet-C; Menon et al. (2021), logit adjustment; Selvaraju et al. (2017), Grad-CAM; Adebayo et al. (2018), sanity
   checks for saliency maps.
+
+---
+
+<div align="center">
+<sub>Built by <a href="https://chetansaiyarlagadda.com">Chetan Sai Yarlagadda</a> · <a href="https://github.com/ChetanYarlagadda">more projects</a></sub>
+</div>
