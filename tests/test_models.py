@@ -131,3 +131,17 @@ def test_gradcam_maps_and_randomisation(net):
     a = np.arange(16.0).reshape(1, 4, 4)
     assert gradcam.rank_similarity(a, a)[0] == pytest.approx(1.0)
     assert gradcam.rank_similarity(a, -a)[0] == pytest.approx(-1.0)
+
+
+def test_undefined_map_similarities_are_reported_not_counted_as_dissimilar():
+    rng = np.random.default_rng(0)
+    base = rng.random((4, 4, 4))
+    other = np.stack([base[0], -base[1], np.zeros((4, 4)), base[3] ** 2])  # same ranks, reversed, all zero, same ranks
+    rho = gradcam.rank_similarity(base, other)
+    assert np.isnan(rho[2]) and rho[[0, 1, 3]] == pytest.approx([1, -1, 1])
+    s = gradcam.similarity_summary(rho)
+    assert s["compared"] == 3
+    assert s["mean_spearman"] == pytest.approx(1 / 3) and s["median_spearman"] == pytest.approx(1.0)
+    assert s["share_spearman_above_0_5"] == pytest.approx(2 / 3)  # 2 of 3 defined pairs, not 2 of 4 images
+    empty = gradcam.similarity_summary(np.array([np.nan, np.nan]))
+    assert empty["compared"] == 0 and np.isnan(empty["share_spearman_above_0_5"])

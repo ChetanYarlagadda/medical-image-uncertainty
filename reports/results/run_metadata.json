@@ -1,5 +1,5 @@
 {
-  "started_utc": "2026-10-10T10:55:16+00:00",
+  "started_utc": "2026-12-23T17:14:30+00:00",
   "quick": false,
   "settings": {
     "size": 64,
@@ -144,11 +144,11 @@
     ]
   },
   "timings_s": {
-    "data": 1.8,
+    "data": 3.3,
     "linear probe": 0.0,
-    "inference": 0.3,
-    "evaluation": 34.7,
-    "grad-cam": 11.2
+    "inference": 5.1,
+    "evaluation": 81.6,
+    "grad-cam": 22.7
   },
   "gpu_stages": [
     "grad-cam",

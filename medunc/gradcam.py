@@ -70,6 +70,19 @@ def rank_similarity(a: np.ndarray, b: np.ndarray) -> np.ndarray:
     return out
 
 
+def similarity_summary(rho: np.ndarray) -> dict[str, float]:
+    """Mean, median and share above 0.5 of ``rank_similarity`` values, over the defined ones only.
+
+    A map that is zero everywhere (the ReLU removed all of it) has no rank correlation. ``compared`` counts the
+    images behind the three statistics, so undefined pairs are reported and not mistaken for dissimilar maps.
+    """
+    ok = rho[~np.isnan(rho)]
+    if len(ok) == 0:
+        return {"compared": 0, "mean_spearman": np.nan, "median_spearman": np.nan, "share_spearman_above_0_5": np.nan}
+    return {"compared": len(ok), "mean_spearman": float(ok.mean()), "median_spearman": float(np.median(ok)),
+            "share_spearman_above_0_5": float((ok > 0.5).mean())}
+
+
 def centre_share(cam: np.ndarray, frac: float = 0.5) -> np.ndarray:
     """Share of each upsampled map's mass inside the central square covering ``frac`` of the width and height."""
     n, h, w = cam.shape

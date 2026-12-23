@@ -481,6 +481,7 @@ def main() -> None:
                                         for i in range(0, len(sidx), 100)])
             centre = gradcam.centre_share(gradcam.upsample(base_maps, S.size))
             rows["gc_sanity"].append({"dataset": ds, "randomized": "none (trained model)", "images": len(sidx),
+                                      "compared": int((base_maps.reshape(len(sidx), -1).std(axis=1) > 0).sum()),
                                       "mean_spearman": 1.0, "median_spearman": 1.0, "share_spearman_above_0_5": 1.0,
                                       "mean_centre_share": float(np.nanmean(centre)), "uniform_centre_share": 0.25})
             for blocks in (["fc"], ["fc", "layer4"], ["fc", "layer4", "layer3"]):
@@ -490,8 +491,7 @@ def main() -> None:
                 rho = gradcam.rank_similarity(base_maps, maps)
                 c_r = gradcam.centre_share(gradcam.upsample(maps, S.size))
                 rows["gc_sanity"].append({"dataset": ds, "randomized": " + ".join(blocks), "images": len(sidx),
-                                          "mean_spearman": float(np.nanmean(rho)), "median_spearman": float(np.nanmedian(rho)),
-                                          "share_spearman_above_0_5": float(np.nanmean(rho > 0.5)),
+                                          **gradcam.similarity_summary(rho),
                                           "mean_centre_share": float(np.nanmean(c_r)), "uniform_centre_share": 0.25})
             # sample training images per class for the data figure
             pick_tr = np.concatenate([np.flatnonzero(d["train"].y == c)[:2] for c in range(n_classes)])

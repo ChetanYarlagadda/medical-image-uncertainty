@@ -206,7 +206,9 @@ Grad-CAM is computed on ensemble member 0 at ResNet-18's layer3, which is a 4 x 
 maps are coarse. The randomisation test of Adebayo et al. (2018) re-initialises the top of the network in cascade:
 after the last layer alone the mean Spearman correlation with the original maps is 0.11 on both data sets, and
 after layer4 it is about 0 ([`gradcam_sanity.csv`](reports/results/gradcam_sanity.csv)), so the maps depend on the
-trained weights. On BloodMNIST 47% of the map mass lies in the central quarter of the image where the cell sits
+trained weights. An all-zero map (the ReLU removed everything) has no rank correlation, so these statistics cover the
+images with two non-constant maps, counted in the `compared` column: 284-289 of 300 after the last layer, but only 217
+for the full DermaMNIST cascade. On BloodMNIST 47% of the map mass lies in the central quarter of the image where the cell sits
 (25% for a uniform map); on DermaMNIST it is 31%, and several confident nevus predictions are driven by the skin
 around the lesion or the image border. The confidently wrong DermaMNIST examples are benign keratoses called nevi
 with probability above 0.99.
